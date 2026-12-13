@@ -26,6 +26,12 @@ export function reflectionView(bank:T.DataTexture){
       mirror.copy(camera,false)
       const q=camera.quaternion
       mirror.quaternion.set(-q.x,q.y,-q.z,q.w)
+      // The mirror image is flipped vertically, so an off-centre (WebXR eye)
+      // frustum flips its vertical offset too. Keep three from rebuilding
+      // the projection from fov/aspect on the mirror's first render.
+      mirror.projectionMatrix.elements[9]*=-1
+      mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert()
+      ;(mirror as unknown as {_reversedDepth:boolean})._reversedDepth=camera.reversedDepth
       function reflect(level:number,texture:T.WebGLRenderTarget){
         mirror.position.y=2*level-camera.position.y
         if(!visible(mirror,texture,level,time))return null
@@ -48,6 +54,7 @@ export const shallows=/*glsl*/`
   ${shoreGLSL}
   ${rippleGLSL}
   uniform sampler2D dry,trackMirror,puddleMirror,erosion;
+  uniform mat4 project;
   uniform bool waterSSR;
   uniform samplerCube stationProbe;
   uniform highp sampler2DShadow shadowTex;
@@ -56,8 +63,10 @@ export const shallows=/*glsl*/`
   const float puddleLevel=${puddleLevel};
   const vec3 extinction=vec3(${waterExtinction.toArray().join(',')});
 
+  // The full projection, so off-centre WebXR eye frustums line up too.
   vec2 projectView(vec3 v){
-    return .5+.5*v.xy/(max(-v.z,.001)*vec2(unproject[0][0],unproject[1][1]));
+    vec4 c=project*vec4(v,1.);
+    return .5+.5*c.xy/max(c.w,.001);
   }
 
   // Trace both water levels against the same pre-water HDR frame. The summer

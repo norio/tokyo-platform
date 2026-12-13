@@ -109,6 +109,9 @@ const cameraFilm=/*glsl*/`
   uniform sampler2D sceneHDR, beams, blur0,blur1,blur2,blur3,blur4;
   uniform float time,exposure,abandoned;
   uniform float motion;
+  // WebXR: no lens model, shutter smear or vignette. They belong to a screen,
+  // not to a pair of eyes.
+  uniform bool immersive;
   uniform mat4 previousView;
   uniform float frontZ,trainLength,trainSpeed,delta;
   uniform vec3 sunUV;
@@ -125,7 +128,7 @@ const cameraFilm=/*glsl*/`
     vec2 velocity=uv-(before.xy/before.w*.5+.5);
     vec2 smear=velocity*min(.72,.006/max(.001,delta));
     float extent=length(smear/px);
-    if(extent<1. || before.w<.01) return center;
+    if(immersive || extent<1. || before.w<.01) return center;
     smear*=min(1.,11./extent);
     vec3 sum=vec3(0.);
     float n=0.;
@@ -171,9 +174,9 @@ const cameraFilm=/*glsl*/`
   void main(){
     vec2 lens=st*2.-1.;
     float r2=dot(lens,lens);
-    vec2 warped=lens*(.935+.032*r2);
+    vec2 warped=immersive?lens:lens*(.935+.032*r2);
     vec2 uv=.5+.5*warped;
-    vec2 ca=warped*r2*(.00037+.00014*motion);
+    vec2 ca=immersive?vec2(0.):warped*r2*(.00037+.00014*motion);
     float night=transit.y;
     float pulse=0.;
     if(transit.x>0.){
@@ -186,8 +189,10 @@ const cameraFilm=/*glsl*/`
       float wave=(r-age*2.76)*11.;
       pulse=smoothstep(-.16,.012,age)*exp(-max(0.,age)*6.8);
       float shell=exp(-abs(wave))*smoothstep(-.04,.06,age)*(1.-smoothstep(.27,.82,age));
-      uv+=.024*radial*shell+.011*pulse*lens-.008*transit.z*lens;
-      ca+=.008*radial*shell+.003*pulse*lens;
+      if(!immersive){
+        uv+=.024*radial*shell+.011*pulse*lens-.008*transit.z*lens;
+        ca+=.008*radial*shell+.003*pulse*lens;
+      }
     }
     vec3 pixel=vec3(texture2D(sceneHDR,uv+ca).r,texture2D(sceneHDR,uv).g,texture2D(sceneHDR,uv-ca).b);
     vec3 p=point(uv);
@@ -204,7 +209,7 @@ const cameraFilm=/*glsl*/`
     }
     pixel+=(1.-.94*voidMask)*((.105+.046*night-.042*abandoned)*flare+shafts*mix(vec3(1.-.18*abandoned),vec3(.42,.17,.074)*transit.z,night));
     pixel+=(1.-night)*sunlight(uv)*mix(vec3(1.),vec3(.71,1.26,2.1),abandoned)+pulse*vec3(.19,.154,.102);
-    pixel*=1.-(.204-.095*abandoned)*r2;
+    if(!immersive)pixel*=1.-(.204-.095*abandoned)*r2;
     vec3 film=shoulder(exposure*pixel);
     float luma=dot(film,vec3(.23,.69,.08));
     film=mix(vec3(luma),film,mix(.868,1.086,abandoned));
@@ -214,7 +219,7 @@ const cameraFilm=/*glsl*/`
     gl_FragColor=vec4(max(film,vec3(0.)),depth);
     #include <colorspace_fragment>
     float grain=noise(gl_FragCoord.xy+fract(time*13.)*243.)-.5;
-    gl_FragColor.rgb+=grain*(.025-.012*luma-.009*abandoned);
+    gl_FragColor.rgb+=grain*(.025-.012*luma-.009*abandoned)*(immersive?.35:1.);
   }
 `
 
@@ -238,6 +243,7 @@ export function optics(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, cur
   const px=new T.Vector2()
   const common={zBuffer:{value:frame.depthTexture},sunDir:{value:sunDir},
     unproject:{value:camera.projectionMatrixInverse},cameraWorld:{value:camera.matrixWorld}}
+  const immersive={value:false}
   function quad(fragmentShader:string,uniforms:Record<string,T.IUniform>) {
     const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthTest:false,depthWrite:false})
     return new FullScreenQuad(material)
@@ -256,13 +262,13 @@ export function optics(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, cur
   const reflected=reflectionView(weather.bank.value)
   const flooded=makeTarget(false,true)
   const water=quad(reconstruct+contactGLSL+shallows,{
-    ...common,shadowTex,worldToSun,time:settings.time,erosion:weather.erosion,bank:weather.bank,
+    ...common,project:{value:camera.projectionMatrix},shadowTex,worldToSun,time:settings.time,erosion:weather.erosion,bank:weather.bank,
     waves:weather.waves,steps:{value:ripples},px:{value:px},
     ...reflected.uniforms,stationProbe:{value:future.scene.environment},dry:{value:frame.texture}
   })
   const sceneHDR={value:frame.texture}
   const film=quad(cameraFilm,{
-    ...common,...settings,px:{value:px},sceneHDR,beams:{value:rays.texture},
+    ...common,...settings,immersive,px:{value:px},sceneHDR,beams:{value:rays.texture},
     ...Object.fromEntries(blur.map((rt,i)=>['blur'+i,{value:rt.texture}]))
   })
   const present=makeTarget(false,true), ruins=makeTarget(false,true)
@@ -304,18 +310,25 @@ export function optics(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, cur
       renderer.setRenderTarget(output)
       film.render(renderer)
   }
-  return {
-    resize(w:number,h:number) {
-      const scale=Math.min(1.6,window.devicePixelRatio,Math.sqrt(3500000/(w*h)))
-      const width=Math.ceil(w*scale), height=Math.ceil(h*scale)
-      renderer.setSize(width,height,false)
+  function resizeTargets(width:number,height:number){
       px.set(1/width,1/height)
       for(const rt of [frame,present,ruins,flooded])rt.setSize(width,height)
       reflected.track.setSize(Math.ceil(width*.75),Math.ceil(height*.75))
       reflected.puddle.setSize(Math.ceil(width*.54),Math.ceil(height*.54))
       rays.setSize(Math.ceil(width/2),Math.ceil(height/2))
       blur.forEach((rt,i)=>rt.setSize(Math.max(1,width>>(i+1)),Math.max(1,height>>(i+1))))
+  }
+  return {
+    resize(w:number,h:number) {
+      const scale=Math.min(1.6,window.devicePixelRatio,Math.sqrt(3500000/(w*h)))
+      const width=Math.ceil(w*scale), height=Math.ceil(h*scale)
+      renderer.setSize(width,height,false)
+      resizeTargets(width,height)
     },
+    // WebXR renders each eye at its own size, independent of the canvas.
+    resizeTargets,
+    immersive,
+    depth:frame.depthTexture,
     async prepare(progress:(step:number)=>void){
       // Programs depend on the output colour space. Compile the HDR passes
       // against a linear target, and the two screen passes against the canvas.
@@ -343,16 +356,16 @@ export function optics(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, cur
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       await gpuReady(renderer)
     },
-    draw(t:number,motion:number){
+    draw(t:number,motion:number,output:T.WebGLRenderTarget|null=null){
       settings.delta.value=t-settings.time.value
       settings.time.value=t
       settings.motion.value=motion
       const age=transit.age.value
-      if(age===0||age===1) renderWorld(age===0?current:future,null)
+      if(age===0||age===1) renderWorld(age===0?current:future,output)
       else{
         renderWorld(current,present)
         renderWorld(future,ruins)
-        renderer.setRenderTarget(null)
+        renderer.setRenderTarget(output)
         crossing.render(renderer)
       }
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)

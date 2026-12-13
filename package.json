@@ -12,7 +12,9 @@
     "profile": "node scripts/profile.mjs",
     "preview": "vite preview --port 4326 --strictPort",
     "bake": "node scripts/bake.mjs",
-    "capture": "node scripts/capture.mjs"
+    "capture": "node scripts/capture.mjs",
+    "xr": "node scripts/xr/serve.mjs",
+    "xr:smoke": "node scripts/xr/smoke.mjs"
   },
   "dependencies": {
     "ktx-parse": "1.1.0",

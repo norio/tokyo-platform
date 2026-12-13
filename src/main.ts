@@ -122,13 +122,8 @@ async function boot() {
   if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
   window.addEventListener('resize',layout)
   let prev=performance.now(),elapsed=0,dustTime=0
-  function frame(now:number) {
-    const dt=Math.max(0,Math.min((now-prev)*.001,.072))
-    prev=now
-    if(document.hidden) {
-      requestAnimationFrame(frame)
-      return
-    }
+  // Everything but the walker and the camera, shared with the WebXR loop.
+  function simulate(dt:number) {
     elapsed+=dt
     transit.advance(dt,camera.position.z)
     breeze.value=elapsed
@@ -144,6 +139,17 @@ async function boot() {
       leaves(elapsed)
       fish(elapsed)
     }
+    return elapsed
+  }
+  function frame(now:number) {
+    const dt=Math.max(0,Math.min((now-prev)*.001,.072))
+    prev=now
+    // In WebXR the session's own frame loop takes over.
+    if(document.hidden||walk.immersive) {
+      requestAnimationFrame(frame)
+      return
+    }
+    simulate(dt)
     const speed=walk(dt,elapsed)
     film.draw(elapsed,speed)
     requestAnimationFrame(frame)
@@ -151,6 +157,10 @@ async function boot() {
   frame(prev)
   ui.progress(100)
   ui.ready()
+  if(navigator.xr){
+    const {immersive}=await import('./xr')
+    await immersive({renderer,camera,film,walk,simulate,layout})
+  }
 }
 boot().catch(error=>{
   console.error(error)

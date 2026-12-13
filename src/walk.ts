@@ -8,7 +8,7 @@ import type { stationUI } from './ui'
 const {damp,clamp}=T.MathUtils
 const start={x:2.36,z:10.26,yaw:.046,pitch:-.036}
 
-function constrain(p:T.Vector2) {
+export function constrain(p:T.Vector2) {
   const r=.248
   p.x=clamp(p.x,-3.433,3.433)
   p.y=clamp(p.y,-53.34,53.34)
@@ -34,6 +34,9 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let pitch=start.pitch,yaw=start.yaw,height=1.564,roll=0
   let aim=yaw,tilt=pitch,cycle=0,weight=0,crouch=0
   let dragging=false
+  // In WebXR the headset drives the view. The walker still keeps the
+  // footsteps, splashes and soundscape in step with the head.
+  let immersive=false
   let turnFrom:number|undefined
   let tiltFrom=0, manual=false
   function move(dx:number,dy:number) {
@@ -56,7 +59,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     clear()
     help(!locked())
   })
-  window.addEventListener('blur',()=>{clear();audio.pause()})
+  window.addEventListener('blur',()=>{clear();if(!immersive)audio.pause()})
   window.addEventListener('focus',()=>{if(transit.running)audio.start()})
   canvas.addEventListener('pointerdown',event=>{
     if(event.button!==0||!document.body.classList.contains('ready'))return
@@ -104,7 +107,19 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
   const down=(code:string)=>Number(keys.has(code))
-  return (dt:number,t:number)=>{
+  function footfalls(traveled:number,speed:number,sin:number,cos:number,t:number){
+    const stride=.632+.086*speed
+    const old=Math.floor(cycle/Math.PI)
+    cycle+=traveled*Math.PI/stride
+    if(Math.floor(cycle/Math.PI)!==old){
+      const side=old%2?.111:-.111
+      const x=pos.x+side*cos-.17*sin,z=pos.y-side*sin-.17*cos
+      const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(x,z),0,.21):0
+      if(wet>0)splash(x,z,t)
+      audio.step(speed,Math.abs(pos.x)>2.95,wet,side)
+    }
+  }
+  const update=(dt:number,t:number)=>{
     const time=transit.seconds
     if(time<0){
       manual=false
@@ -136,16 +151,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     constrain(pos)
     const traveled=pos.distanceTo(last)
     const speed=traveled/Math.max(.0001,dt)
-    const stride=.632+.086*speed
-    const old=Math.floor(cycle/Math.PI)
-    cycle+=traveled*Math.PI/stride
-    if(Math.floor(cycle/Math.PI)!==old){
-      const side=old%2?.111:-.111
-      const x=pos.x+side*cos-.17*sin,z=pos.y-side*sin-.17*cos
-      const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(x,z),0,.21):0
-      if(wet>0)splash(x,z,t)
-      audio.step(speed,Math.abs(pos.x)>2.95,wet,side)
-    }
+    footfalls(traveled,speed,sin,cos,t)
     audio.position(pos.x,pos.y,yaw)
     weight=damp(weight,clamp(speed/1.67,0,1.39),12,dt)
     const shift=Math.sin(cycle)
@@ -168,4 +174,37 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     return weight
   }
+  return Object.assign(update,{
+    start:{...start},
+    get position(){return pos},
+    get yaw(){return yaw},
+    get immersive(){return immersive},
+    set immersive(on:boolean){
+      immersive=on
+      clear()
+      if(on)begin()
+    },
+    begin,
+    cross,
+    audio,
+    // Follow the head in WebXR: footsteps from the distance it covers on the
+    // floor (walking in the room, stick or teleport with jump=true).
+    follow(dt:number,t:number,x:number,z:number,heading:number,jump=false){
+      last.copy(pos)
+      pos.set(x,z)
+      yaw=aim=heading
+      const traveled=jump?0:Math.min(pos.distanceTo(last),.5)
+      if(traveled>0)footfalls(traveled,traveled/Math.max(.0001,dt),Math.sin(yaw),Math.cos(yaw),t)
+      audio.position(pos.x,pos.y,yaw)
+    },
+    // Leave WebXR where the headset was, looking the same way.
+    place(x:number,z:number,heading:number,look:number){
+      pos.set(x,z)
+      constrain(pos)
+      aim=yaw=heading
+      tilt=pitch=clamp(look,-1.42,1.42)
+      velocity.set(0,0)
+      roll=weight=0
+    }
+  })
 }
