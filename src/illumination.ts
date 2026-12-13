@@ -3,6 +3,7 @@ import { solarPower, skyGLSL, sunDir, summerSun, summerPower } from './daylight'
 import { singularity, turbulence } from './singularity'
 import { transit } from './transit'
 import { gpuReady, uploadCanvases } from './startup'
+import { profile } from './quality'
 
 function skyDome(panorama:T.Texture,future:boolean) {
   const sky = new T.Mesh(new T.SphereGeometry(1,48,24),new T.ShaderMaterial({
@@ -87,7 +88,7 @@ export async function illuminate(scene:T.Scene, renderer:T.WebGLRenderer, panora
   sun.castShadow=true
   const {shadow}=sun
   const max=renderer.capabilities.maxTextureSize
-  const w=Math.min(8192,max)
+  const w=Math.min(profile.shadow,max)
   shadow.mapSize.set(w,w/2)
   Object.assign(shadow.camera,{left:-46,right:46,bottom:-22,top:24,near:2,far:223})
   if(future)Object.assign(shadow.camera,{left:-54,right:54,bottom:-38,top:38})

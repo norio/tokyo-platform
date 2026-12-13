@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { StartupError } from './ui'
+import { profile } from './quality'
 import { ZSTDDecoder } from 'three/addons/libs/zstddec.module.js'
 import {
   read, KHR_SUPERCOMPRESSION_ZSTD, VK_FORMAT_BC5_UNORM_BLOCK,
@@ -48,7 +49,7 @@ export async function readTexture(name:string){
   if(hdr)map.minFilter=T.LinearFilter
   else{
     map.wrapT=T.RepeatWrapping
-    map.anisotropy=8
+    map.anisotropy=profile.anisotropy
   }
   map.needsUpdate=true
   return map

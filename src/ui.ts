@@ -1,9 +1,15 @@
 import { waterSSR } from './waterline'
+import { tier, choose, touch, type Tier } from './quality'
 
 const messages={
   ja:{
     controls:{reflectionTitle:'水面反射',planar:'平面反射'},
     canvas:'高円寺駅のホーム。クリックして開始。マウスで見回す。WASD で移動、Shift で早歩き、C でかがむ、T で時代を切り替え、R で最初から、M で消音、H で操作表示、Esc でマウスを解放。2126年は F で水面反射を切り替え。',
+    touchCanvas:'高円寺駅のホーム。タップして開始。左スティックで移動、右側をドラッグで見回す。スティックを倒しきると早歩き。ボタンで時代を切り替え、かがみ、消音、最初からやり直し。',
+    touchMove:'左スティックで移動',touchLook:'右側をドラッグで見回す',touchRun:'倒しきると早歩き',
+    touchStart:'タップで開始',
+    quality:'画質',tiers:{low:'省電力',auto:'自動',high:'高',ultra:'最高'},
+    pad:{crouch:'かがむ',mute:'消音',reset:'最初から',full:'全画面',help:'操作'},
     nowTitle:'高円寺　17時24分 ｜ Kōenji, Tokyo',futureTitle:'高円寺　2126年の夏 ｜ Kōenji, Tokyo',
     now:'現代',future:'100年後',station:'高円寺',forward:'100年後へ',back:'現代に戻る',
     webgl:'WebGL 2 を起動できません。ブラウザのハードウェア アクセラレーションを有効にしてください。',
@@ -15,6 +21,11 @@ const messages={
   en:{
     controls:{reflectionTitle:'Water reflections',planar:'Planar'},
     canvas:'Kōenji Station platform. Click to start. Look around with the mouse. Use WASD to move, Shift to walk faster, C to crouch, T to switch years, R to restart, M to mute, H to show controls, and Esc to release the mouse. In 2126, press F to switch water reflections.',
+    touchCanvas:'Kōenji Station platform. Tap to start. Move with the left stick and drag the right side to look around. Push the stick fully to walk faster. The buttons switch years, crouch, mute and restart.',
+    touchMove:'Move with the left stick',touchLook:'Drag the right side to look',touchRun:'Push the stick fully to walk faster',
+    touchStart:'Tap to start',
+    quality:'Quality',tiers:{low:'Saver',auto:'Auto',high:'High',ultra:'Ultra'},
+    pad:{crouch:'Crouch',mute:'Mute',reset:'Restart',full:'Fullscreen',help:'Controls'},
     nowTitle:'Kōenji Station at 17:24 | Tokyo',futureTitle:'Kōenji Station in Summer 2126 | Tokyo',
     now:'Present day',future:'100 years later',station:'Kōenji',forward:'Travel to 2126',back:'Back to 2026',
     webgl:'WebGL 2 could not start. Enable hardware acceleration in your browser.',
@@ -42,6 +53,9 @@ export function stationUI(startInFuture:boolean){
   const returnHint=document.getElementById('returnHint')!
   const loading=document.getElementById('loading')!
   const line=loading.querySelector<HTMLElement>('.line')!
+  const stats=document.getElementById('stats')!
+  const tiers=document.querySelectorAll<HTMLButtonElement>('#quality button')
+  const padYears=document.getElementById('tYears')!
   let text=messages.en
   let age=startInFuture?1:0, future=startInFuture, finish=0
   let failure:StartupError | 'load' | undefined
@@ -49,6 +63,18 @@ export function stationUI(startInFuture:boolean){
   const travelKey='koenji.travelUsed'
   let travelUsed=false
   try { travelUsed=localStorage.getItem(travelKey)==='1' } catch { /* Storage may be blocked. */ }
+
+  // A tier changes compile-time sample counts, so the choice reloads the page.
+  tiers.forEach(button=>button.addEventListener('click',()=>choose(button.dataset.tier as Tier)))
+  const statsKey='koenji.stats'
+  let showStats=true
+  try { showStats=localStorage.getItem(statsKey)!=='0' } catch { /* This page only. */ }
+  stats.hidden=!showStats
+  stats.addEventListener('click',()=>{
+    showStats=!showStats
+    stats.hidden=!showStats
+    try { localStorage.setItem(statsKey,showStats?'1':'0') } catch { /* This page only. */ }
+  })
 
   function setSSR(enabled:boolean){
     waterSSR.value=enabled
@@ -64,6 +90,7 @@ export function stationUI(startInFuture:boolean){
     year.textContent=String(2026+Math.round(age*100))
     era.textContent=age===1?text.future:age===0?text.now:text.station
     next.textContent=future?text.back:text.forward
+    padYears.textContent=next.textContent
     const title=age>=.5?text.futureTitle:text.nowTitle
     if(document.title!==title)document.title=title
   }
@@ -71,7 +98,12 @@ export function stationUI(startInFuture:boolean){
   function localize(){
     text=document.documentElement.lang==='ja'?messages.ja:messages.en
     for(const [id,label] of Object.entries(text.controls))document.getElementById(id)!.textContent=label
-    document.querySelector('canvas')!.setAttribute('aria-label',text.canvas)
+    for(const [id,label] of Object.entries(text.pad))document.getElementById('t-'+id)!.textContent=label
+    for(const [id,label] of Object.entries(text.tiers))document.querySelector(`#quality [data-tier=${id}]`)!.textContent=label
+    document.getElementById('qualityTitle')!.textContent=text.quality
+    for(const id of ['touchMove','touchLook','touchRun','touchStart'])document.getElementById(id)!.textContent=text[id as 'touchMove']
+    document.querySelector('canvas')!.setAttribute('aria-label',touch?text.touchCanvas:text.canvas)
+    tiers.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tier===tier)))
     updateTime()
     if(failure){
       document.getElementById('status')!.textContent=failure==='load'?text.load:
@@ -84,6 +116,8 @@ export function stationUI(startInFuture:boolean){
   return {
     ready(){
       cross.disabled=false
+      // The pad can drive the walker as soon as the scene is playable.
+      document.querySelectorAll<HTMLButtonElement>('#pad button').forEach(button=>button.disabled=false)
       document.body.classList.add('ready')
     },
     acknowledgeTravel(){

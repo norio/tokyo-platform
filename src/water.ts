@@ -68,9 +68,10 @@ export const shallows=/*glsl*/`
     vec3 dir=reflected*mat3(cameraWorld);
     float last=0.;
     bool inFront=true;
-    for(int i=1;i<=40;i++){
+    for(int i=1;i<=SSR_STEPS;i++){
       // Short steps next to the waterline, expanding out to about 59 metres.
-      float j=float(i);
+      // The reach stays fixed while the tier changes how finely it is sampled.
+      float j=float(i)*40./float(SSR_STEPS);
       float t=.018+j*(.042+j*(.011+j*.00062));
       vec3 q=origin+dir*t;
       if(q.z>=-.05)break;
@@ -81,7 +82,7 @@ export const shallows=/*glsl*/`
         // Refine only front-to-back crossings. Reject depth jumps at
         // silhouettes instead of stretching the foreground over the water.
         float lo=last,hi=t;
-        for(int k=0;k<5;k++){
+        for(int k=0;k<SSR_REFINE;k++){
           float mid=(lo+hi)*.5;
           vec3 samplePos=origin+dir*mid;
           vec2 sampleUV=projectView(samplePos);

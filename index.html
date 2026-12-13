@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#141717">
   <title>Kōenji Station, Tokyo</title>
   <script>
     // Localize the loading sign and controls before the renderer bundle arrives.
@@ -12,14 +13,18 @@
       }
       setLanguage()
       window.addEventListener('languagechange', setLanguage)
+      // A touch screen gets its own controls from the first frame.
+      if (matchMedia('(hover: none) and (pointer: coarse)').matches)
+        document.documentElement.classList.add('touch')
     }
   </script>
   <link rel="icon" href="data:,">
   <style>
     *{box-sizing:border-box}
     html,body,canvas{margin:0;width:100%;height:100%;display:block;overflow:hidden;background:#111515;color:#f6f3ed}
-    body{font-family:"Yu Gothic UI",Meiryo,sans-serif;user-select:none}
-    canvas{outline:none;cursor:grab}
+    html,body{height:100dvh;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+    body{font-family:"Yu Gothic UI",Meiryo,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:fixed;inset:0}
+    canvas{outline:none;cursor:grab;touch-action:none}
     canvas:active{cursor:grabbing}
     #loading{inset:0;position:fixed;display:grid;place-items:center;pointer-events:none;background:#141717;transition:opacity .65s}
     .sign{width:340px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:13px;text-align:center}
@@ -45,7 +50,6 @@
     .ready #loading{opacity:0}
     .help #guide,.ready.help #reflections,.ready #reflections.peek,.ready:not(.help) #returnHint.show{visibility:visible;opacity:1;transition-delay:0s}
     button{display:inline-flex;align-items:center;color:#ffce91;font:inherit;letter-spacing:inherit;background:none;border:none;padding:3px 0;cursor:pointer}
-    .ready.help #cross,.ready.help #reflections,.ready:not(.help) #returnHint.show{pointer-events:auto}
     button:hover,button:focus-visible{color:white}
     button:focus-visible{outline:2px solid white;outline-offset:2px;border-radius:3px}
     button kbd{box-shadow:inset 0 0 0 1px currentColor}
@@ -63,6 +67,35 @@
     #year{font:500 28px Consolas,monospace;letter-spacing:.13em}
     #era{border-left:1px solid #fff9ebaa;padding:3px 0 3px 15px;font-size:13px;letter-spacing:.21em}
     .ready.travel #date{opacity:.94;transform:translateY(0)}
+    /* Render size and frame rate, under the date. Tap to hide. */
+    #stats{display:none;position:fixed;top:calc(6% + 46px);left:4.2%;font:500 11px Consolas,monospace;letter-spacing:.08em;color:#fff9eb;filter:drop-shadow(0 1px 3px #000b);cursor:pointer;padding:4px 0}
+    .ready #stats:not([hidden]){display:block;opacity:.66}
+    #quality{display:flex;align-items:center;gap:10px}
+    #qualityTitle{font-weight:600}
+    .ready.help #quality button{pointer-events:auto}
+    /* Landscape touch controls. */
+    #touch,#rotate{display:none}
+    html.touch #touch{display:block;position:fixed;inset:0;pointer-events:none;z-index:6}
+    #stick{position:fixed;left:0;top:0;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;border:1.5px solid #ffffff5c;background:#11141266;backdrop-filter:blur(8px);opacity:.42;transition:opacity .18s}
+    #stick.on{opacity:.95}
+    #knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:#ffce91d9;box-shadow:0 2px 10px #0007}
+    #pad{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:auto auto;gap:8px;pointer-events:auto}
+    #pad button{justify-content:center;min-width:66px;height:46px;padding:0 12px;border-radius:10px;border:1px solid #ffffff38;background:#101713b8;color:#fff9eb;font:600 12px/1 inherit;letter-spacing:.04em;backdrop-filter:blur(10px);touch-action:manipulation}
+    #pad button:disabled{opacity:.45}
+    #pad button[aria-pressed=true]{background:#ffce91;color:#22170e}
+    #tYears{grid-column:1/-1;height:54px;font-size:14px;background:#ffce91;color:#22170e}
+    #tYears:hover{color:#22170e}
+    html.touch .for-keys,html.touch #guide i,html.touch #guide kbd{display:none}
+    html:not(.touch) .for-touch{display:none}
+    html.touch #guide{top:calc(10px + env(safe-area-inset-top));bottom:auto;flex-wrap:wrap;justify-content:center;gap:10px 16px;max-width:calc(100% - 24px)}
+    html.touch #reflections:not([hidden]){top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right))}
+    html.touch #date,html.touch #stats{left:calc(4.2% + env(safe-area-inset-left))}
+    html.touch #returnHint{bottom:calc(28px + env(safe-area-inset-bottom))}
+    #rotate{position:fixed;inset:0;z-index:30;place-items:center;background:#141717f2;text-align:center;font-size:15px;letter-spacing:.08em;line-height:1.9}
+    #rotate p{margin:0}
+    .phone{width:74px;height:44px;margin-bottom:14px;border:2px solid #ffce91;border-radius:9px;display:inline-block;animation:turn 2.6s ease-in-out infinite}
+    @keyframes turn{0%,22%{transform:rotate(90deg)}55%,100%{transform:rotate(0)}}
+    @media (orientation:portrait){html.touch #rotate{display:grid}}
   </style>
 </head>
 <body class="help">
@@ -75,9 +108,28 @@
     </div>
   </div>
   <div id="date"><span id="year"></span><span id="era"></span></div>
+  <div id="stats" title="Render size · frame rate"></div>
   <div id="reflections" role="group" aria-labelledby="reflectionTitle" aria-keyshortcuts="F" hidden>
     <span><kbd>F</kbd><span id="reflectionTitle"></span></span>
     <div class="methods"><button id="ssr">SSR</button><button id="planar"></button></div>
+  </div>
+  <div id="touch">
+    <div id="stick"><span id="knob"></span></div>
+    <div id="pad">
+      <button id="tYears" aria-keyshortcuts="T" disabled></button>
+      <button id="t-crouch" aria-pressed="false" disabled></button>
+      <button id="t-mute" disabled></button>
+      <button id="t-reset" disabled></button>
+      <button id="t-full" aria-pressed="false" disabled></button>
+      <button id="t-help" disabled></button>
+    </div>
+  </div>
+  <div id="rotate" role="status">
+    <div>
+      <span class="phone"></span>
+      <p lang="ja">横向きにしてください</p>
+      <p lang="en">Rotate your device to landscape</p>
+    </div>
   </div>
   <div id="guide">
     <button id="cross" aria-keyshortcuts="T" disabled>
@@ -87,18 +139,30 @@
     <span>
       <i></i>
       <span class="preview" lang="ja">マウスで見回す</span><span class="preview" lang="en">Look around</span>
-      <span class="play" lang="ja">クリックで開始</span><span class="play" lang="en">Click to start</span>
+      <span class="play for-keys" lang="ja">クリックで開始</span><span class="play for-keys" lang="en">Click to start</span>
+      <span class="for-touch" id="touchLook"></span>
     </span>
-    <span><kbd>WASD</kbd><span lang="ja">移動</span><span lang="en">Move</span></span>
-    <span><kbd>Shift</kbd><span lang="ja">早歩き</span><span lang="en">Walk faster</span></span>
-    <span><kbd>C</kbd><span lang="ja">かがむ</span><span lang="en">Crouch</span></span>
-    <span><kbd>R</kbd><span lang="ja">最初から</span><span lang="en">Restart</span></span>
-    <span><kbd>M</kbd><span lang="ja">消音</span><span lang="en">Mute</span></span>
-    <span><kbd>H</kbd><span lang="ja">操作表示</span><span lang="en">Controls</span></span>
+    <span class="for-keys"><kbd>WASD</kbd><span lang="ja">移動</span><span lang="en">Move</span></span>
+    <span class="for-keys"><kbd>Shift</kbd><span lang="ja">早歩き</span><span lang="en">Walk faster</span></span>
+    <span class="for-keys"><kbd>C</kbd><span lang="ja">かがむ</span><span lang="en">Crouch</span></span>
+    <span class="for-keys"><kbd>R</kbd><span lang="ja">最初から</span><span lang="en">Restart</span></span>
+    <span class="for-keys"><kbd>M</kbd><span lang="ja">消音</span><span lang="en">Mute</span></span>
+    <span class="for-keys"><kbd>H</kbd><span lang="ja">操作表示</span><span lang="en">Controls</span></span>
+    <span class="for-touch" id="touchMove"></span>
+    <span class="for-touch" id="touchRun"></span>
+    <span class="play for-touch" id="touchStart"></span>
+    <span id="quality" role="group" aria-labelledby="qualityTitle">
+      <span id="qualityTitle"></span>
+      <span class="methods">
+        <button data-tier="low"></button><button data-tier="auto"></button><button data-tier="high"></button><button data-tier="ultra"></button>
+      </span>
+    </span>
   </div>
   <button id="returnHint" aria-keyshortcuts="T">
-    <span lang="ja"><kbd>T</kbd>を押して現代に戻る</span>
-    <span lang="en">Press <kbd>T</kbd> to return to 2026</span>
+    <span lang="ja" class="for-keys"><kbd>T</kbd>を押して現代に戻る</span>
+    <span lang="ja" class="for-touch">タップして現代に戻る</span>
+    <span lang="en" class="for-keys">Press <kbd>T</kbd> to return to 2026</span>
+    <span lang="en" class="for-touch">Tap to return to 2026</span>
   </button>
   <script type="module" src="/src/main.ts"></script>
 </body>

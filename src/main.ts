@@ -20,6 +20,8 @@ import { shoals } from './fish'
 import { transit } from './transit'
 import { suspendedDebris } from './lift'
 import { yieldPage } from './startup'
+import { govern, touch } from './quality'
+import { setupTouch } from './touch'
 
 const startInFuture=new URLSearchParams(location.search).get('year')==='2126'
 const ui=stationUI(startInFuture)
@@ -100,6 +102,7 @@ async function boot() {
   await yieldPage()
   const film=optics(renderer,camera,{scene,sun},{scene:later,sun:futureSun},weather)
   const walk=walker(canvas,camera,ui)
+  setupTouch(canvas,walk)
   if(startInFuture){
     transit.travel()
     transit.age.value=1
@@ -114,18 +117,31 @@ async function boot() {
   layout()
   // Compile both sets of shaders and allocate the transition targets before
   // the first crossing, while the loading sign still covers the canvas.
-  walk(0,0)
+  walk.step(0,0)
   ui.progress(90)
   await film.prepare(i=>ui.progress(91+2*i))
   canvas.removeEventListener('webglcontextlost',onLost)
   if(lost)return
   if(width!==innerWidth||height!==innerHeight||dpr!==devicePixelRatio)layout()
-  window.addEventListener('resize',layout)
-  let prev=performance.now(),elapsed=0,dustTime=0
+  // A phone browser resizes the viewport while its address bar slides away.
+  let resizeTimer=0
+  window.addEventListener('resize',()=>{
+    if(!touch){layout();return}
+    clearTimeout(resizeTimer)
+    resizeTimer=window.setTimeout(layout,120)
+  })
+  const stats=document.getElementById('stats')!
+  let prev=performance.now(),elapsed=0,dustTime=0,fps=60,reported=0
   function frame(now:number) {
-    const dt=Math.max(0,Math.min((now-prev)*.001,.072))
+    const raw=(now-prev)*.001
+    const dt=Math.max(0,Math.min(raw,.072))
     prev=now
     if(document.hidden) {
+      requestAnimationFrame(frame)
+      return
+    }
+    // A phone held upright only shows the rotate prompt over a dimmed frame.
+    if(touch&&innerHeight>innerWidth) {
       requestAnimationFrame(frame)
       return
     }
@@ -144,8 +160,14 @@ async function boot() {
       leaves(elapsed)
       fish(elapsed)
     }
-    const speed=walk(dt,elapsed)
+    const speed=walk.step(dt,elapsed)
     film.draw(elapsed,speed)
+    if(govern(raw))layout()
+    fps+=(1/Math.max(raw,.001)-fps)*.05
+    if(elapsed-reported>.5){
+      reported=elapsed
+      stats.textContent=`${canvas.width}×${canvas.height} · ${Math.round(fps)} fps`
+    }
     requestAnimationFrame(frame)
   }
   frame(prev)

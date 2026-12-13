@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { random } from './parts'
+import { profile } from './quality'
 
 const sources = new Map<string,T.Texture>()
 export async function loadSurfaces(load:(name:string)=>Promise<T.Texture>) {
@@ -71,7 +72,7 @@ export function scuffMap() {
   }
   const tex=new T.CanvasTexture(c)
   tex.wrapS=tex.wrapT=T.RepeatWrapping
-  tex.anisotropy=8
+  tex.anisotropy=profile.anisotropy
   scuffs=tex
   return scuffs
 }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { profile } from './quality'
 
 const cube = new T.BoxGeometry()
 const sphere = new T.SphereGeometry(1, 12, 8)
@@ -72,7 +73,7 @@ export function label(width: number, height: number, draw: (ctx: CanvasRendering
   draw(canvas.getContext('2d')!)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
-  map.anisotropy=8
+  map.anisotropy=profile.anisotropy
   return new T.MeshStandardMaterial({
     map, emissiveMap: glow ? map : null, emissive:0xffffff, emissiveIntensity:glow, roughness:.53
   })

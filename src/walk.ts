@@ -3,10 +3,13 @@ import { obstacles } from './parts'
 import { Soundscape } from './audio'
 import { waterMargin, splash } from './waterline'
 import { transit, tremor, reveal, collapse } from './transit'
+import { touchInput, takeLook } from './touch'
 import type { stationUI } from './ui'
 
 const {damp,clamp}=T.MathUtils
 const start={x:2.36,z:10.26,yaw:.046,pitch:-.036}
+// A thumb travels a shorter distance than a mouse for the same turn.
+const touchLook=1.35
 
 function constrain(p:T.Vector2) {
   const r=.248
@@ -52,6 +55,22 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     dragging=false
     velocity.set(0,0)
   }
+  function cross(){
+    ui.acknowledgeTravel()
+    begin()
+    transit.travel()
+    canvas.focus()
+  }
+  function restart(){
+    pos.set(start.x,start.z)
+    aim=yaw=start.yaw
+    tilt=pitch=start.pitch
+    height=1.564
+    roll=cycle=weight=crouch=0
+    transit.restart()
+    begin()
+    clear()
+  }
   document.addEventListener('pointerlockchange',()=>{
     clear()
     help(!locked())
@@ -59,7 +78,8 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   window.addEventListener('blur',()=>{clear();audio.pause()})
   window.addEventListener('focus',()=>{if(transit.running)audio.start()})
   canvas.addEventListener('pointerdown',event=>{
-    if(event.button!==0||!document.body.classList.contains('ready'))return
+    // Touch and pen input is owned by the on-screen controls in touch.ts.
+    if(event.button!==0||event.pointerType!=='mouse'||!document.body.classList.contains('ready'))return
     dragging=true
     begin()
     canvas.focus()
@@ -72,12 +92,6 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   window.addEventListener('mousemove',e=>{
     if(locked()||dragging)move(e.movementX,e.movementY)
   })
-  function cross(){
-    ui.acknowledgeTravel()
-    begin()
-    transit.travel()
-    canvas.focus()
-  }
   document.querySelectorAll('#cross,#returnHint').forEach(button=>button.addEventListener('click',cross))
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||!document.body.classList.contains('ready'))return
@@ -86,17 +100,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(e.code==='KeyM'){audio.toggle(); return}
     if(e.code==='KeyT'){e.preventDefault();cross();return}
     if(e.code==='Escape'){clear();help(true);return}
-    if(e.code==='KeyR'){
-      pos.set(start.x,start.z)
-      aim=yaw=start.yaw
-      tilt=pitch=start.pitch
-      height=1.564
-      roll=cycle=weight=crouch=0
-      transit.restart()
-      begin()
-      clear()
-      return
-    }
+    if(e.code==='KeyR'){restart();return}
     if(!/^(Key[WASDC]|ShiftLeft|ShiftRight|Arrow(Up|Down|Left|Right))$/.test(e.code))return
     e.preventDefault()
     keys.add(e.code)
@@ -104,14 +108,17 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
   const down=(code:string)=>Number(keys.has(code))
-  return (dt:number,t:number)=>{
+  function step(dt:number,t:number){
     const time=transit.seconds
     if(time<0){
       manual=false
       turnFrom=undefined
     }
-    move(857*dt*(down('ArrowRight')-down('ArrowLeft')),631*dt*(down('ArrowDown')-down('ArrowUp')))
-    const strafe=down('KeyD')-down('KeyA'), forward=down('KeyW')-down('KeyS')
+    const turn=takeLook()
+    move(857*dt*(down('ArrowRight')-down('ArrowLeft'))+turn.x*touchLook,
+         631*dt*(down('ArrowDown')-down('ArrowUp'))+turn.y*touchLook)
+    const strafe=clamp(down('KeyD')-down('KeyA')+touchInput.x,-1,1)
+    const forward=clamp(down('KeyW')-down('KeyS')+touchInput.y,-1,1)
     // Only a stationary viewer glances up automatically. Any look or walking
     // input takes over immediately, from the angle already on screen.
     if(!transit.manual && time>.4 && time<4.5) {
@@ -126,10 +133,14 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     yaw=damp(yaw,aim,26,dt)
     pitch=damp(pitch,tilt,25,dt)
-    crouch=damp(crouch,down('KeyC'),10,dt)
-    const pace=(down('ShiftLeft')||down('ShiftRight')?3.12:1.69)*(1-crouch*.58)
+    crouch=damp(crouch,Math.max(down('KeyC'),touchInput.crouch?1:0),10,dt)
+    const pace=(down('ShiftLeft')||down('ShiftRight')||touchInput.run?3.12:1.69)*(1-crouch*.58)
     const sin=Math.sin(yaw),cos=Math.cos(yaw)
-    target.set(strafe*cos-forward*sin,-forward*cos-strafe*sin).normalize().multiplyScalar(pace)
+    // Keep the stick's deflection as speed. Keys always ask for a full stride.
+    target.set(strafe*cos-forward*sin,-forward*cos-strafe*sin)
+    const reach=target.length()
+    if(reach>1)target.divideScalar(reach)
+    target.multiplyScalar(pace*Math.min(1,reach))
     velocity.lerp(target,1-Math.exp(-dt*(target.lengthSq()?10:14)))
     last.copy(pos)
     pos.addScaledVector(velocity,dt)
@@ -168,4 +179,6 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     return weight
   }
+  // The on-screen controls drive the same actions as the keyboard.
+  return {step,begin,cross,restart,mute:()=>audio.toggle(),help:()=>document.body.classList.toggle('help')}
 }

@@ -6,6 +6,7 @@ import { timeFront } from './chronology'
 import { reflectionView, shallows } from './water'
 import { ripples } from './waterline'
 import { gpuReady, uploadCanvases } from './startup'
+import { profile, renderScale } from './quality'
 
 const vertexShader=`
   varying vec2 st;
@@ -42,8 +43,8 @@ const contactGLSL=/*glsl*/`
     float occ=0.;
     float r=min(128.,.38/(-p.z*px.y));
     mat2 turn=mat2(-.73737,.67549,-.67549,-.73737);
-    for(int j=0;j<18;j++){
-      float t=(float(j)+.5)/18.;
+    for(int j=0;j<AO_TAPS;j++){
+      float t=(float(j)+.5)/float(AO_TAPS);
       vec2 tap=uv+round(dir*(1.5+r*t*t))*px;
       vec3 v=point(tap)-p;
       float dist=length(v);
@@ -51,7 +52,7 @@ const contactGLSL=/*glsl*/`
       occ+=horizon*max(0.,1.-dist*dist*3.);
       dir=turn*dir;
     }
-    return clamp(1.-occ*.128,.34,1.);
+    return clamp(1.-occ*2.304/float(AO_TAPS),.34,1.);
   }
 
   vec3 contact(vec3 pixel,vec2 uv,vec3 p){
@@ -70,15 +71,15 @@ const shafts=/*glsl*/`
     float d=min(39.,length(ray));
     vec3 view=normalize(ray);
     vec3 start=(worldToSun*cameraWorld[3]).xyz;
-    vec3 stepSun=mat3(worldToSun)*view*d/32.;
+    vec3 stepSun=mat3(worldToSun)*view*d/float(SHAFT_STEPS);
     vec3 uv=start+stepSun*noise(gl_FragCoord.xy);
     float lit=0.;
-    for(int i=0;i<32;i++){
+    for(int i=0;i<SHAFT_STEPS;i++){
       lit+=textureLod(shadowTex,uv,0.);
       uv+=stepSun;
     }
     float phase=1./(.056+max(0.,1.-dot(view,sunDir)));
-    float fog=(lit/32.)*d*(.00052+.00040*phase);
+    float fog=(lit/float(SHAFT_STEPS))*d*(.00052+.00040*phase);
     gl_FragColor=vec4(fog*mix(vec3(1.,.557,.187),vec3(.94,.98,.89),abandoned),1.);
   }
 `
@@ -218,9 +219,9 @@ const cameraFilm=/*glsl*/`
   }
 `
 
-function makeTarget(depthBuffer=false,alpha=false) {
+function makeTarget(depthBuffer=false,alpha=false,samples=profile.msaa) {
   return new T.WebGLRenderTarget(1,1,{
-    depthBuffer,samples:depthBuffer?4:0,
+    depthBuffer,samples:depthBuffer?samples:0,
     format:alpha?T.RGBAFormat:T.RGBFormat,
     type:alpha?T.HalfFloatType:T.UnsignedInt101111Type,
     storeMultisampledColorBuffer:false,storeMultisampledDepthBuffer:false
@@ -230,7 +231,8 @@ function makeTarget(depthBuffer=false,alpha=false) {
 type World={scene:T.Scene,sun:T.DirectionalLight}
 export function optics(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, current:World, future:World,
                        weather:{erosion:T.IUniform,bank:T.IUniform,waves:T.IUniform}) {
-  const frame=makeTarget(true)
+  const samples=Math.min(profile.msaa,renderer.capabilities.maxSamples)
+  const frame=makeTarget(true,false,samples)
   // Floating-point depth keeps centimetre-scale detail on the far skyline.
   frame.depthTexture=new T.DepthTexture(1,1,T.FloatType)
   const rays=makeTarget()
@@ -238,8 +240,16 @@ export function optics(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, cur
   const px=new T.Vector2()
   const common={zBuffer:{value:frame.depthTexture},sunDir:{value:sunDir},
     unproject:{value:camera.projectionMatrixInverse},cameraWorld:{value:camera.matrixWorld}}
+  // Sample counts come from the quality profile. They are compile-time
+  // constants so the loops keep their unrolled desktop cost.
+  const defines=`
+    #define AO_TAPS ${profile.aoTaps}
+    #define SHAFT_STEPS ${profile.shafts}
+    #define SSR_STEPS ${profile.ssrSteps}
+    #define SSR_REFINE ${profile.ssrRefine}
+  `
   function quad(fragmentShader:string,uniforms:Record<string,T.IUniform>) {
-    const material=new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthTest:false,depthWrite:false})
+    const material=new T.ShaderMaterial({vertexShader,fragmentShader:defines+fragmentShader,uniforms,depthTest:false,depthWrite:false})
     return new FullScreenQuad(material)
   }
   const shadowTex={value:current.sun.shadow.map!.depthTexture}
@@ -306,13 +316,13 @@ export function optics(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, cur
   }
   return {
     resize(w:number,h:number) {
-      const scale=Math.min(1.6,window.devicePixelRatio,Math.sqrt(3500000/(w*h)))
+      const scale=renderScale(w,h,window.devicePixelRatio)
       const width=Math.ceil(w*scale), height=Math.ceil(h*scale)
       renderer.setSize(width,height,false)
       px.set(1/width,1/height)
       for(const rt of [frame,present,ruins,flooded])rt.setSize(width,height)
-      reflected.track.setSize(Math.ceil(width*.75),Math.ceil(height*.75))
-      reflected.puddle.setSize(Math.ceil(width*.54),Math.ceil(height*.54))
+      reflected.track.setSize(Math.ceil(width*profile.track),Math.ceil(height*profile.track))
+      reflected.puddle.setSize(Math.ceil(width*profile.puddle),Math.ceil(height*profile.puddle))
       rays.setSize(Math.ceil(width/2),Math.ceil(height/2))
       blur.forEach((rt,i)=>rt.setSize(Math.max(1,width>>(i+1)),Math.max(1,height>>(i+1))))
     },
