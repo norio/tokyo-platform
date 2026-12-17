@@ -104,11 +104,15 @@ try{
   await page.addStyleTag({content:'body > :not(canvas) { display: none !important; }'})
   const results={}
   for(const shot of views){
+    if(mobile && shot[0].startsWith('avatar'))continue
     await page.evaluate(async([name,age,x,z,yaw,pitch])=>{
       const {camera,film,renderer,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR}=window.bench
       waterSSR.value=name!=='planar'
-      window.bench.avatar.opacity=Number(name.startsWith('avatar'))
-      window.bench.avatar.root.visible=!!window.bench.avatar.opacity
+      const {avatar}=window.bench
+      if(avatar){
+        avatar.opacity=Number(name.startsWith('avatar'))
+        avatar.root.visible=!!avatar.opacity
+      }
       renderer.backend.trackTimestamp=false
       transit.age.value=age
       window.bench.draw=i=>{

@@ -5,6 +5,7 @@ const messages={
   ja:{
     controls:{reflectionTitle:'水面反射',planar:'平面反射',ratioAuto:'自動'},
     touch:{crouch:'かがむ',mute:'消音',restart:'最初から',perf:'負荷表示'},
+    touchCanvas:'高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。',
     canvas:'高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。2126年は F で水面反射を切り替え。',
     nowTitle:'高円寺　17時24分 ｜ Kōenji, Tokyo',futureTitle:'高円寺　2126年の夏 ｜ Kōenji, Tokyo',
     now:'現代',future:'100年後',station:'高円寺',forward:'100年後へ',back:'現代に戻る',
@@ -17,6 +18,7 @@ const messages={
   en:{
     controls:{reflectionTitle:'Water reflections',planar:'Planar',ratioAuto:'Auto'},
     touch:{crouch:'Crouch',mute:'Mute',restart:'Restart',perf:'Stats'},
+    touchCanvas:'Kōenji Station platform. Move with the left stick and drag to look around.',
     canvas:'Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars. In 2126, press F to switch water reflections.',
     nowTitle:'Kōenji Station at 17:24 | Tokyo',futureTitle:'Kōenji Station in Summer 2126 | Tokyo',
     now:'Present day',future:'100 years later',station:'Kōenji',forward:'Travel to 2126',back:'Back to 2026',
@@ -91,7 +93,7 @@ export function stationUI(startInFuture:boolean){
     btnMute.setAttribute('aria-label',text.touch.mute)
     btnRestart.setAttribute('aria-label',text.touch.restart)
     btnPerf.setAttribute('aria-label',text.touch.perf)
-    document.querySelector('canvas')!.setAttribute('aria-label',text.canvas)
+    document.querySelector('canvas')!.setAttribute('aria-label',isMobile?text.touchCanvas:text.canvas)
     updateTime()
     if(failure){
       document.getElementById('status')!.textContent=failure==='load'?text.load:

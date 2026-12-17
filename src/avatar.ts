@@ -7,6 +7,7 @@ import { transit } from './transit'
 import { gait } from './gait'
 import type { StepCycle } from './steps'
 import { puppet, type StreamPose } from './puppet'
+import { webcam } from './webcam'
 
 const sample='AvatarSample_L.vrm'
 
@@ -147,7 +148,7 @@ export function createAvatar(){
   })
 
   return {
-    root,ready,key,softenOcclusion,previousPosition,opacity:1,
+    root,ready,key,softenOcclusion,previousPosition,opacity:1,cam:webcam(),
     restart(){reset=true},
     update(dt:number,t:number,steps:StepCycle,crouch:number,stream?:StreamPose){
       root.visible=!!current && this.opacity>0

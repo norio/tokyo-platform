@@ -6,7 +6,6 @@ import { transit, tremor, reveal, collapse } from './transit'
 import type { stationUI } from './ui'
 import type { createAvatar } from './avatar'
 import { chaseCamera } from './chase'
-import { webcam } from './webcam'
 import { StepCycle, paceScale, runSpeed, walkSpeed } from './steps'
 
 const {damp,clamp}=T.MathUtils
@@ -29,9 +28,10 @@ function constrain(p:T.Vector2) {
   }
 }
 
-export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:ReturnType<typeof stationUI>,avatar:ReturnType<typeof createAvatar>) {
+export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
   const chase=chaseCamera(canvas,camera)
-  const cam=webcam()
+  const cam=avatar?.cam
+  const player=avatar?.root??new T.Object3D()
   const pos=new T.Vector2(start.x,start.z)
   let heldYaw:number|undefined
   const velocity=new T.Vector2()
@@ -106,7 +106,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     tilt=pitch=start.pitch
     facing=yaw
     chase.restart()
-    avatar.restart()
+    avatar?.restart()
     steps.reset()
     crouch=0
     crouchToggle=false
@@ -117,6 +117,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     clear()
   }
   function nextMode(){
+    if(!cam)return
     chase.nextMode()
     help(!locked() || chase.streaming)
     // FPS and TPS share the same movement axes and pointer lock.
@@ -246,7 +247,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(e.code==='Escape'){clear();help(true);return}
     if(e.code==='KeyV'){nextMode();return}
     const {streaming}=chase
-    if(streaming && e.code==='KeyN'){cam.recenter();return}
+    if(streaming && e.code==='KeyN'){cam?.recenter();return}
     if(!streaming && e.code==='KeyR'){restart();return}
     const lookOrCrouch=!streaming && /^(KeyC|Arrow(Up|Down|Left|Right))$/.test(e.code)
     if(!isMovementKey(e.code) && !isRunKey(e.code) && !lookOrCrouch)return
@@ -328,15 +329,18 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       audio.step(Math.max(speed,Math.abs(steps.turn)),Math.abs(pos.x)>2.95,wet,side)
     }
     const {weight}=steps
-    avatar.root.position.set(pos.x,0,pos.y)
-    avatar.root.rotation.y=facing+Math.PI
+    player.position.set(pos.x,0,pos.y)
+    player.rotation.y=facing+Math.PI
     const motion=weight+.39*steps.run
-    avatar.opacity=chase.update(dt,t,avatar.root,yaw,pitch,crouch,motion,steps.cycle,strafe,yaw-aim)
+    const opacity=chase.update(dt,t,player,yaw,pitch,crouch,motion,steps.cycle,strafe,yaw-aim)
     audio.position(pos.x,pos.y,chase.viewYaw)
     const blend=chase.blend
-    avatar.update(dt,t,steps,crouch,blend>0?{
-      capture:cam.capture,lens:camera.position,blend
-    }:undefined)
+    if(avatar){
+      avatar.opacity=opacity
+      avatar.update(dt,t,steps,crouch,blend>0?{
+        capture:avatar.cam.capture,lens:camera.position,blend
+      }:undefined)
+    }
     if(time>=0 && blend<1) {
       const kick=(1-blend)*(.51*tremor(time,.68)+tremor(time,reveal)+1.26*tremor(time,collapse))
       const tide=(1-blend)*transit.field.value.z

@@ -2,20 +2,23 @@ import * as T from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { Fn, If, abs, float, max, mix, normalWorldGeometry, positionWorld, renderGroup, shadow, texture, uniform, vec2, vec4 } from 'three/tsl'
 import type { createAvatar } from './avatar'
-import { MToonNodeMaterial } from '@pixiv/three-vrm/nodes'
+import { isMobile } from './device'
 import { sunDir, summerSun } from './daylight'
 import { transit } from './transit'
 
 // One depth-only map is reused across both worlds. The sun is low in
 // 2026, so allow a long projection behind the 2.5 m wide caster volume.
-const size=512
-const depth=new T.DepthTexture(size,size,T.FloatType)
-depth.name='Avatar shadow'
-depth.compareFunction=T.GreaterEqualCompare
-depth.minFilter=depth.magFilter=T.LinearFilter
-const target=new T.RenderTarget(size,size,{count:0,depthTexture:depth})
-const worldToAvatar=uniform(new T.Matrix4().multiplyScalar(0)).setGroup(renderGroup)
-const caster=texture(depth)
+function shadowMap(){
+  const size=512
+  const depth=new T.DepthTexture(size,size,T.FloatType)
+  depth.name='Avatar shadow'
+  depth.compareFunction=T.GreaterEqualCompare
+  depth.minFilter=depth.magFilter=T.LinearFilter
+  const target=new T.RenderTarget(size,size,{count:0,depthTexture:depth})
+  const worldToAvatar=uniform(new T.Matrix4().multiplyScalar(0)).setGroup(renderGroup)
+  return {target,worldToAvatar,caster:texture(depth)}
+}
+const map=isMobile?undefined:shadowMap()
 
 function pcf(map:any,sc:any,radius:number,bias:number){
   const uv=vec2(sc.x,sc.y.oneMinus())
@@ -27,6 +30,8 @@ function pcf(map:any,sc:any,radius:number,bias:number){
 // Only surfaces in the avatar's light-space footprint need texture taps.
 // The initial off-screen matrix also excludes the avatar from probe bakes.
 export function avatarVisibility(point:any){
+  if(!map)return float(1)
+  const {worldToAvatar,caster}=map
   const sc=worldToAvatar.mul(vec4(point,1)).xyz.toVar()
   const edge=abs(sc.sub(.5))
   const visibility=float(1).toVar()
@@ -38,6 +43,8 @@ export function avatarVisibility(point:any){
 
 export function avatarShadowPass(renderer:WebGPURenderer,avatar:ReturnType<typeof createAvatar>,
                                  stationDepth:any,worldToSun:any){
+  if(!map)return
+  const {target,worldToAvatar}=map
   const {root:player,key,softenOcclusion}=avatar
   const scene=new T.Scene()
   scene.name='Avatar shadow'
@@ -51,7 +58,7 @@ export function avatarShadowPass(renderer:WebGPURenderer,avatar:ReturnType<typeo
   scene.overrideMaterial.forceSinglePass=true
   const renderCaster:NonNullable<ReturnType<WebGPURenderer['getRenderObjectFunction']>>=(...args)=>{
     const material=args[4]
-    if(material instanceof MToonNodeMaterial && material.isOutline)return
+    if('isOutline' in material && material.isOutline)return
     if(material.transparent && !material.depthWrite && !material.alphaTest)return
     renderer.renderObject(...args)
   }

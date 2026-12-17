@@ -15,7 +15,6 @@ import { perfMonitor } from './perf'
 import { lightMaterials, loadProbes } from './materials'
 import { optics } from './optics'
 import { walker } from './walk'
-import { createAvatar } from './avatar'
 import { passingTrain } from './train'
 import { dust } from './dust'
 import { windfall } from './windfall'
@@ -56,7 +55,8 @@ async function boot() {
   }
   renderer.onDeviceLost=onLost
   checkTextureSupport(renderer)
-  const avatar=createAvatar()
+  // Keep the VRM loader, model and tracking code out of mobile startup.
+  const avatar=isMobile?undefined:(await import('./avatar')).createAvatar()
   const maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
   setMaxAtlasSize(isMobile?Math.min(4096,maxTexDim):maxTexDim)
   const compressionReady=prewarmCompression(renderer)
@@ -121,7 +121,7 @@ async function boot() {
   const lift=suspendedDebris(scene)
   ui.progress(88)
   await yieldPage()
-  await avatar.ready
+  await avatar?.ready
   const film=optics(renderer,camera,{scene,sun},{scene:later,sun:futureSun},weather,avatar)
   const perf=perfMonitor(renderer,showPerf,layout)
   ui.bindPerf(()=>perf.toggle())
@@ -152,7 +152,7 @@ async function boot() {
   ui.progress(90)
   await film.prepare(i=>ui.progress(91+2*i))
   // Keep the skinned model's CPU attributes intact.
-  avatar.root.removeFromParent()
+  avatar?.root.removeFromParent()
   releaseUploadedCpuMemory(
     renderer,
     [scene,later],
