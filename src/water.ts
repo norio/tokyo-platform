@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { avatarVisibility } from './avatarShadow'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import {
   Fn, If, abs, clamp, cubeTexture, dot, exp, float, length,
@@ -115,7 +116,7 @@ export function createShallowsTSL(inp:WaterPassInputs){
 
   const sampleShadow=(worldPos:any)=>{
     const sc=worldToSun.mul(vec4(worldPos,1)).xyz.toVar()
-    return shadowTex.sample(vec2(sc.x,sc.y.oneMinus())).compare(sc.z)
+    return shadowTex.sample(vec2(sc.x,sc.y.oneMinus())).compare(sc.z).mul(avatarVisibility(worldPos))
   }
 
   // Trace both water levels against the same pre-water HDR frame. The summer

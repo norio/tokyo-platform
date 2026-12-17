@@ -15,6 +15,7 @@ import { perfMonitor } from './perf'
 import { lightMaterials, loadProbes } from './materials'
 import { optics } from './optics'
 import { walker } from './walk'
+import { createAvatar } from './avatar'
 import { passingTrain } from './train'
 import { dust } from './dust'
 import { windfall } from './windfall'
@@ -55,6 +56,7 @@ async function boot() {
   }
   renderer.onDeviceLost=onLost
   checkTextureSupport(renderer)
+  const avatar=createAvatar()
   const maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
   setMaxAtlasSize(isMobile?Math.min(4096,maxTexDim):maxTexDim)
   const compressionReady=prewarmCompression(renderer)
@@ -119,11 +121,13 @@ async function boot() {
   const lift=suspendedDebris(scene)
   ui.progress(88)
   await yieldPage()
-  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:futureSun},weather)
-  const perf=perfMonitor(renderer,showPerf)
+  await avatar.ready
+  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:futureSun},weather,avatar)
+  const perf=perfMonitor(renderer,showPerf,layout)
   ui.bindPerf(()=>perf.toggle())
+  document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
-  const walk=walker(canvas,camera,ui)
+  const walk=walker(canvas,camera,ui,avatar)
   if(startInFuture){
     transit.travel()
     transit.age.value=1
@@ -136,15 +140,19 @@ async function boot() {
       ? T.MathUtils.clamp(68+(1-camera.aspect)*28,67,84)
       : T.MathUtils.clamp(68-(camera.aspect-1)*9,52,67)
     camera.updateProjectionMatrix()
-    film.resize(vw,vh)
+    const auto=Math.min(isMobile?1.35:1.6,devicePixelRatio,Math.sqrt((isMobile?1250000:3500000)/(vw*vh)))
+    const scale=(!isMobile && perf.pixelRatio) || auto
+    film.resize(vw,vh,Math.min(scale,maxTexDim/Math.max(vw,vh)))
   }
   const width=innerWidth,height=innerHeight,dpr=devicePixelRatio
   layout()
   // Compile both sets of shaders and allocate the transition targets before
   // the first crossing, while the loading sign still covers the canvas.
-  walk(0,0)
+  walk.update(0,0)
   ui.progress(90)
   await film.prepare(i=>ui.progress(91+2*i))
+  // Keep the skinned model's CPU attributes intact.
+  avatar.root.removeFromParent()
   releaseUploadedCpuMemory(
     renderer,
     [scene,later],
@@ -164,7 +172,7 @@ async function boot() {
       return
     }
     elapsed+=dt
-    transit.advance(dt,camera.position.z)
+    transit.advance(dt,walk.z,walk.streaming)
     breeze.value=elapsed
     ui.display(elapsed,transit.age.value,transit.future)
     dustTime+=dt*(transit.running?transit.velocity.value/trainSpeed:1)
@@ -178,7 +186,7 @@ async function boot() {
       leaves(elapsed)
       fish(elapsed)
     }
-    const speed=walk(dt,elapsed)
+    const speed=walk.update(dt,elapsed)
     perf.setFuture(transit.age.value>=.5)
     perf.begin(now)
     film.draw(elapsed,speed)

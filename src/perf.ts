@@ -8,8 +8,17 @@ const GRAPH_W = 172
 const GRAPH_H = 26
 const REFRESH_MS = 200
 
-export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean) {
+export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, resize: () => void) {
   const root = document.getElementById('perf')!
+  const toggle = document.getElementById('toggleStats')!
+  const ratio = document.querySelector<HTMLSelectElement>('#pixelRatio')!
+  const ratioKey = 'koenji.pixelRatio'
+  try { ratio.value = localStorage.getItem(ratioKey) ?? '' } catch { /* Storage may be blocked. */ }
+  if (ratio.selectedIndex < 0) ratio.selectedIndex = 0
+  ratio.onchange = () => {
+    resize()
+    try { localStorage.setItem(ratioKey, ratio.value) } catch { /* Use this page only. */ }
+  }
   const fpsEl = document.getElementById('perfFps')!
   const modeEl = document.getElementById('perfMode')!
   const frameEl = document.getElementById('perfFrame')!
@@ -54,6 +63,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean) {
   function syncVisibility() {
     document.body.classList.toggle('perf', visible)
     root.setAttribute('aria-hidden', String(!visible))
+    toggle.setAttribute('aria-expanded', String(visible))
     if (hasTimestamp) backend.trackTimestamp = visible
     if (!visible) {
       frames = 0
@@ -113,7 +123,8 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean) {
     }
     const cw = renderer.domElement.width
     const ch = renderer.domElement.height
-    resEl.textContent = `${cw}×${ch}`
+    const scale = cw / (window.visualViewport?.width ?? innerWidth)
+    resEl.textContent = `${cw}×${ch} · ${scale.toFixed(2)}×`
 
     let peak = 33.4
     for (let i = 0; i < filled; i++) {
@@ -129,6 +140,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean) {
   }
 
   return {
+    get pixelRatio() { return Number(ratio.value) },
     setVisible(show: boolean) {
       visible = show
       syncVisibility()

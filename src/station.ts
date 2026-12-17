@@ -16,7 +16,7 @@ const amber = paint(0xd38f43,.35,.05)
 const straw = paint(0xcead79,.4,.055)
 
 function display(parent: Group,z: number, papers: Material[], index: number) {
-  if(parent.position.x===0)block(0,z,.55,1.997)
+  if(parent.position.x===0)block(0,z,.55,1.997,2.2)
   const g = group(parent,0,0,z,Math.PI/2)
   box(g,steel,0,1.434,0,1.978,1.462,.125)
   slab(g,metal,0,2.167,0,2.023,.063,.192,.011)
@@ -98,7 +98,7 @@ function shell() {
 
 function seating(parent: Group, z: number, count: number, seat: BufferGeometry, tint: Material) {
   const length=count*.53
-  if(parent.position.x===0)block(0,z,1.28,length+.11)
+  if(parent.position.x===0)block(0,z,1.28,length+.11,1)
   const g=group(parent,0,0,z,Math.PI/2)
   for(const x of [length*.382,-length*.382]) {
     slab(g,steel,x,.052,0,.104,.098,.955,.024)

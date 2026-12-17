@@ -14,6 +14,7 @@ import { currentTSL } from './rivergrass'
 import { leafDirectScatterTSL, leafOpticalTSL, leafThicknessTSL } from './foliage'
 import { scuffMap, surface } from './surface'
 import { transit, reveal, collapse } from './transit'
+import { avatarVisibility } from './avatarShadow'
 import { agedSurfaceTSL, applyReliefNormalTSL, flutterTSL, type AgeMaps } from './patina'
 
 export async function loadProbes(future=false) {
@@ -146,6 +147,9 @@ class StationLightingModel extends PhysicalLightingModel {
           this.leafOpt.transmission,this.leafOpt.opticalDepth)
       )
     }
+    const avatarLight=avatarVisibility(positionWorld)
+    reflectedLight.directDiffuse.mulAssign(avatarLight)
+    reflectedLight.directSpecular.mulAssign(avatarLight)
     if(!this.opts.moving && !this.opts.weather){
       // The fixed shadow map excludes the moving train. Intersect the key light
       // against the occupied span to shade the track and far platform as it passes.

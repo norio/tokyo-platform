@@ -150,7 +150,7 @@ function stairwell(root:T.Group) {
   }
   box(root,ledge,0,.49,-19.72,2.12,1,.12)
   box(root,steel,0,1,-19.72,2.19,.068,.157)
-  block(0,-15.85,2.12,7.95)
+  block(0,-15.85,2.12,7.95,1.1)
   const exit=label(1024,256,c=>{
     c.fillStyle='#fbbd00'
     c.fillRect(0,0,1024,256)

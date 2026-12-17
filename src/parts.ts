@@ -78,10 +78,10 @@ export function label(width: number, height: number, draw: (ctx: CanvasRendering
   })
 }
 
-export const obstacles: {x: number,z: number,w: number,d: number}[] = []
+export const obstacles: {x: number,z: number,w: number,d: number,height:number}[] = []
 
-export function block(x: number, z: number, width: number, depth: number) {
-  obstacles.push({x,z,w:width/2,d:depth/2})
+export function block(x: number, z: number, width: number, depth: number,height=4) {
+  obstacles.push({x,z,w:width/2,d:depth/2,height})
 }
 
 export function random(seed: number) {

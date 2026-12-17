@@ -21,11 +21,12 @@ const plugin={name:'measure',enforce:'pre',transform(src,id){
     .replace(/^(  const (?:raw|model|ruins|sun|futureSun|train|film|walk)=.+)$/gm,(_,line)=>
       "  performance.mark('"+line.split('=')[0].trim().slice(6)+"')\n"+line)
     .replace('frame(prev)',
-      'window.bench={camera,film,renderer,scene,later,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR};frame(prev)')
+      'window.bench={camera,avatar,film,renderer,scene,later,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR};frame(prev)')
     .replaceAll('requestAnimationFrame(frame)','void 0')
 }}
 const server=await createServer({plugins:[plugin],server:{host:'127.0.0.1',port:5379,strictPort:true,watch:null,hmr:false}})
 const views=[
+  ['avatarDusk',0,2.84,12.97,.046,-.17],['avatarSummer',1,2.84,12.97,.046,-.17],
   ['dusk',0,2.36,10.26,.046,-.036],['garden',1,2.36,10.26,.046,-.036],
   ['water',1,-3.433,8.8,.39,-.274],['crossing',.5,-3.433,6.1,.38,-.14],
   ['train',0,-3.433,6.1,.38,-.14],['track',1,3.1,6.4,-1.3,-.64],
@@ -79,11 +80,13 @@ try{
       const meshes=[]
       world.traverse(o=>{
         if(!o.isMesh)return
-        for(const t of Object.values(o.material))if(t?.isTexture)maps.add(t)
+        const materials=Array.isArray(o.material)?o.material:[o.material]
+        for(const m of materials)for(const t of Object.values(m))if(t?.isTexture)maps.add(t)
         const g=o.geometry
         geometry.add(g)
         const n=(g.index||g.attributes.position).count/3*(o.count||1)
-        if(n>12000)meshes.push([Math.round(n),o.material.userData.finish||o.material.map?.image?.width||'-',o.material.type])
+        const m=materials[0]
+        if(n>12000)meshes.push([Math.round(n),m.userData.finish||m.map?.image?.width||'-',m.type])
       })
       info[world===scene?'today':'future']=meshes.sort((a,b)=>b[0]-a[0])
     }
@@ -104,6 +107,8 @@ try{
     await page.evaluate(async([name,age,x,z,yaw,pitch])=>{
       const {camera,film,renderer,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR}=window.bench
       waterSSR.value=name!=='planar'
+      window.bench.avatar.opacity=Number(name.startsWith('avatar'))
+      window.bench.avatar.root.visible=!!window.bench.avatar.opacity
       renderer.backend.trackTimestamp=false
       transit.age.value=age
       window.bench.draw=i=>{
@@ -150,7 +155,8 @@ try{
       backend.beginRender=function(context){
         begin.call(this,context)
         const target=context.renderTarget
-        const label=target?film.targets.get(target):age>0&&age<1?'crossing':'film'
+        const label=target?.depthTexture?.name==='Avatar shadow'?'avatarShadow':
+          target?film.targets.get(target):age>0&&age<1?'crossing':'film'
         if(!label)throw Error('Unknown target in '+name)
         passes.push({label:label==='crossing'?label:film.era+'.'+label,uid:this.getTimestampUID(context),
           calls:info.render.drawCalls,triangles:info.render.triangles})

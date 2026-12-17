@@ -38,8 +38,8 @@ export const transit={
     this.seconds=-1
     this.running=true
   },
-  advance(dt:number,z:number) {
-    if(!this.triggered && this.running && nose.value>=z+6 && this.railSeconds>0) {
+  advance(dt:number,z:number,streaming:boolean) {
+    if(!streaming && !this.triggered && this.running && nose.value>=z+6 && this.railSeconds>0) {
       this.seconds=0
       this.impactZ=z
       this.triggered=true

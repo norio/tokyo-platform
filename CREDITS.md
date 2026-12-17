@@ -1,5 +1,17 @@
 # Asset credits
 
+## Avatar
+
+`AvatarSample_L.vrm` by pixiv VRoid Project. See the model's embedded usage terms and [VRM Public License 1.0](https://vrm.dev/licenses/1.0/).
+
+## Webcam tracking
+
+Google MediaPipe tracking runs with `@mediapipe/tasks-vision` and these local model bundles.
+
+- [Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) — [float16 v1](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task)
+- [Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) — [Lite, float16 v1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task)
+- [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) — [float16 v1](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task)
+
 ## Skies and surfaces
 
 [Poly Haven](https://polyhaven.com/license) provides these assets under CC0.

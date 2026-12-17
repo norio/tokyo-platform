@@ -172,7 +172,7 @@ function drinks(g: Group, art: ReturnType<typeof machineGraphics>, blue: boolean
 }
 
 function machine(parent: Group, art: ReturnType<typeof machineGraphics>, z: number, sign: number, blue: boolean) {
-  block(.28*sign,z,.928,1.237)
+  block(.28*sign,z,.928,1.237,1.95)
   const g=group(parent,.28*sign,0,z,sign*Math.PI*.5)
   const body=blue ? aqua:chalk
   slab(g,body,0,.973,-.05,1.224,1.804,.643,.031)
@@ -225,7 +225,7 @@ function machine(parent: Group, art: ReturnType<typeof machineGraphics>, z: numb
 }
 
 function recycle(g: Group, z: number, sign: number) {
-  block(.258*sign,z,.577,.655)
+  block(.258*sign,z,.577,.655,1.1)
   const body = group(g,.258*sign,0,z,sign*Math.PI/2)
   slab(body,trim,0,.552,0,.65,1.043,.554,.028)
   slab(body,dark,0,.58,.275,.605,.968,.023,.011)
