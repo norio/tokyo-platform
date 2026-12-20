@@ -5,6 +5,7 @@ const messages={
   ja:{
     controls:{reflectionTitle:'水面反射',planar:'平面反射',ratioAuto:'自動'},
     touch:{crouch:'かがむ',mute:'消音',restart:'最初から',perf:'負荷表示'},
+    fullscreen:'全画面',exitFullscreen:'全画面を終了',
     touchCanvas:'高円寺駅のホーム。左のスティックで移動、画面をドラッグして見回します。',
     canvas:'高円寺駅のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。2126年は F で水面反射を切り替え。',
     nowTitle:'高円寺　17時24分 ｜ Kōenji, Tokyo',futureTitle:'高円寺　2126年の夏 ｜ Kōenji, Tokyo',
@@ -18,6 +19,7 @@ const messages={
   en:{
     controls:{reflectionTitle:'Water reflections',planar:'Planar',ratioAuto:'Auto'},
     touch:{crouch:'Crouch',mute:'Mute',restart:'Restart',perf:'Stats'},
+    fullscreen:'Fullscreen',exitFullscreen:'Exit fullscreen',
     touchCanvas:'Kōenji Station platform. Move with the left stick and drag to look around.',
     canvas:'Kōenji Station platform. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars. In 2126, press F to switch water reflections.',
     nowTitle:'Kōenji Station at 17:24 | Tokyo',futureTitle:'Kōenji Station in Summer 2126 | Tokyo',
@@ -28,6 +30,30 @@ const messages={
     compression:'Your GPU needs this feature to display compressed textures.',
     load:'Could not load the station. Reload the page to try again.'
   }
+}
+
+// Safari on iPadOS before 16.4 only exposes the prefixed Fullscreen API.
+type PrefixedDocument=Document & {webkitFullscreenEnabled?:boolean,webkitFullscreenElement?:Element|null,webkitExitFullscreen?:()=>void}
+type PrefixedElement=HTMLElement & {webkitRequestFullscreen?:()=>void}
+const doc=document as PrefixedDocument
+const fullscreenEnabled=()=>Boolean(doc.fullscreenEnabled??doc.webkitFullscreenEnabled)
+const fullscreenElement=()=>doc.fullscreenElement??doc.webkitFullscreenElement??null
+
+function toggleFullscreen(){
+  if(fullscreenElement()){
+    if(doc.exitFullscreen)void doc.exitFullscreen().catch(()=>{})
+    else doc.webkitExitFullscreen?.()
+    return
+  }
+  // Fullscreen the whole page so the HUD and touch controls stay visible.
+  const root=document.documentElement as PrefixedElement
+  const lockLandscape=()=>{
+    if(!isMobile)return
+    const orientation=screen.orientation as ScreenOrientation & {lock?:(o:string)=>Promise<void>}
+    void orientation?.lock?.('landscape')?.catch(()=>{})
+  }
+  if(root.requestFullscreen)void root.requestFullscreen({navigationUI:'hide'}).then(lockLandscape,()=>{})
+  else root.webkitRequestFullscreen?.()
 }
 
 export class StartupError extends Error {
@@ -50,6 +76,8 @@ export function stationUI(startInFuture:boolean){
   const btnMute=document.getElementById('btnMute')!
   const btnRestart=document.getElementById('btnRestart')!
   const btnPerf=document.getElementById('btnPerf')!
+  const btnFullscreen=document.getElementById('btnFullscreen')!
+  const fullscreenButtons=[document.getElementById('fullscreen')!,btnFullscreen]
   const cross=document.querySelector<HTMLButtonElement>('#cross')!
   const returnHint=document.getElementById('returnHint')!
   const loading=document.getElementById('loading')!
@@ -73,6 +101,20 @@ export function stationUI(startInFuture:boolean){
   planar.onclick=()=>setSSR(false)
   setSSR(waterSSR.value)
 
+  function syncFullscreen(){
+    const on=fullscreenElement()!==null
+    for(const button of fullscreenButtons)button.setAttribute('aria-pressed',String(on))
+    // The touch button is icon-only; the desktop button swaps its visible text.
+    btnFullscreen.setAttribute('aria-label',on?text.exitFullscreen:text.fullscreen)
+  }
+  for(const button of fullscreenButtons){
+    // iPhone Safari has no element fullscreen, so the buttons stay hidden there.
+    button.hidden=!fullscreenEnabled()
+    button.onclick=()=>{toggleFullscreen();button.blur()}
+  }
+  document.addEventListener('fullscreenchange',syncFullscreen)
+  document.addEventListener('webkitfullscreenchange',syncFullscreen)
+
   function updateTime(){
     reflections.hidden=age===0
     if(age===1)crossed=true
@@ -93,6 +135,7 @@ export function stationUI(startInFuture:boolean){
     btnMute.setAttribute('aria-label',text.touch.mute)
     btnRestart.setAttribute('aria-label',text.touch.restart)
     btnPerf.setAttribute('aria-label',text.touch.perf)
+    syncFullscreen()
     document.querySelector('canvas')!.setAttribute('aria-label',isMobile?text.touchCanvas:text.canvas)
     updateTime()
     if(failure){

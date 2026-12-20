@@ -12,6 +12,8 @@ The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the 
 
 In 2126, press **F** to switch all water reflections between SSR and planar.
 
+Click **Fullscreen** in the controls, or tap the fullscreen button on mobile, to fill the screen. Phones also lock to landscape where the browser allows it. The button is hidden in browsers without the Fullscreen API, such as Safari on iPhone.
+
 Press **P** or click **Stats & quality** to see the render resolution and effective pixel ratio. Press **Esc** to release the pointer. On desktop, select **PixelRatio** to render at 0.50×–2.00× the viewport dimensions, subject to the GPU texture size limit. **Auto** follows the display up to 1.60× and about 3.5 million pixels. The browser remembers your selection.
 
 ## Stream mode
